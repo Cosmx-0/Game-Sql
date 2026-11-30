@@ -49,6 +49,7 @@
 
 html, body {
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-desktop);
   color: var(--text);
@@ -735,12 +736,15 @@ code {
 
 .taskbar-windows {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 4px;
   overflow-x: auto;
+  scrollbar-width: none;
 }
+.taskbar-windows::-webkit-scrollbar { display: none; }
 
 .taskbar-btn {
   position: relative;
@@ -852,6 +856,120 @@ code {
 .modal-actions { display: flex; justify-content: center; gap: 10px; }
 
 .hidden { display: none !important; }
+
+/* ==================== Adaptive Compact Mode (Mobile, Tablet, Short Landscape) ==================== */
+body.compact-mode .desktop {
+  bottom: 46px;
+  overflow-y: auto;
+}
+
+body.compact-mode .desktop-icons {
+  position: relative;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
+}
+
+body.compact-mode .desktop-table-icons {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+
+body.compact-mode .win95-window:not(.modal-win) {
+  position: fixed !important;
+  top: 6px !important;
+  left: 6px !important;
+  right: 6px !important;
+  bottom: 52px !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  border-radius: 10px;
+}
+
+body.compact-mode .win95-titlebar {
+  cursor: default;
+  height: 38px;
+}
+
+body.compact-mode .win95-ctrl-btn {
+  width: 38px;
+  height: 32px;
+}
+
+body.compact-mode .editor-sunken {
+  min-height: 110px;
+}
+
+body.compact-mode .sql-textarea,
+body.compact-mode .sql-highlight {
+  font-size: 14px;
+}
+
+body.compact-mode .case-list-sunken {
+  max-height: none;
+  flex: 1;
+}
+
+body.compact-mode .win95-taskbar {
+  height: 46px;
+  padding: 0 6px;
+  gap: 5px;
+}
+
+body.compact-mode .taskbar-windows {
+  justify-content: flex-start;
+}
+
+body.compact-mode .taskbar-btn {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+body.compact-mode .win95-start-btn {
+  padding: 0 9px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+body.compact-mode .taskbar-tray {
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 11px;
+}
+
+body.compact-mode .mole-wrap {
+  right: 10px;
+  bottom: 48px;
+}
+
+body.compact-mode .mole-peeker svg {
+  width: 58px;
+  height: 46px;
+}
+
+body.compact-mode .mole-bubble {
+  width: min(290px, calc(100vw - 24px));
+}
+
+body.compact-mode .ac-popup {
+  left: 8px !important;
+  width: calc(100vw - 16px) !important;
+}
+
+@media (max-width: 640px) {
+  .tray-clock { display: none; }
+  .win95-toolbar { padding: 6px 8px; gap: 4px; }
+  .win95-btn { padding: 5px 9px; font-size: 12px; }
+  .qtab { padding: 5px 4px; font-size: 11px; }
+  .sql-bottom-bar { gap: 4px; }
+}
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

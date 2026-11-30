@@ -63,7 +63,30 @@ const el = {
   assistantText: document.getElementById("assistant-text"),
 };
 
-// ==================== Window Manager ====================
+// ==================== Adaptive Responsive & Window Manager ====================
+function isCompactViewport() {
+  return window.innerWidth < 1024 || window.innerHeight < 600;
+}
+
+let lastCompactState = null;
+
+function applyResponsiveMode(forceReset = false) {
+  const compact = isCompactViewport();
+  document.body.classList.toggle("compact-mode", compact);
+
+  if (compact) {
+    // In compact mode (mobile / tablet / short landscape), keep only 1 active window visible at a time
+    if (forceReset || lastCompactState !== true) {
+      document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => w.classList.add("hidden"));
+      openWindow("win-briefing");
+    }
+  } else {
+    // Desktop multi-window mode: auto-tile cleanly to fit any desktop/laptop/ultrawide resolution
+    tileDefaultLayout();
+  }
+  lastCompactState = compact;
+}
+
 function bringToFront(win) {
   if (!win) return;
   document.querySelectorAll(".win95-window").forEach(w => w.classList.remove("focused"));
@@ -74,6 +97,13 @@ function bringToFront(win) {
 function openWindow(id) {
   const win = document.getElementById(id);
   if (!win) return;
+  if (isCompactViewport() && !win.classList.contains("modal-win")) {
+    // Switch cleanly to this single full-screen window on small screens
+    document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => {
+      if (w.id !== id) w.classList.add("hidden");
+    });
+    hideAutocomplete();
+  }
   win.classList.remove("hidden");
   bringToFront(win);
   syncTaskbarState();
@@ -92,7 +122,7 @@ function toggleWindow(id) {
   if (!win) return;
   if (win.classList.contains("hidden")) {
     openWindow(id);
-  } else if (!win.classList.contains("focused")) {
+  } else if (!win.classList.contains("focused") && !isCompactViewport()) {
     bringToFront(win);
   } else {
     closeWindow(id);
@@ -155,7 +185,7 @@ function initWindowDragging() {
     if (!handle) return;
 
     handle.addEventListener("mousedown", (e) => {
-      if (e.target.closest("button")) return;
+      if (isCompactViewport() || e.target.closest("button")) return;
       bringToFront(win);
       const startX = e.clientX;
       const startY = e.clientY;
@@ -669,8 +699,28 @@ function bindEvents() {
     btn.addEventListener("click", () => switchQueryTab(Number(btn.dataset.qtab)));
   });
 
-  document.getElementById("btn-tile-layout").addEventListener("click", tileDefaultLayout);
-  document.getElementById("btn-start-tile").addEventListener("click", tileDefaultLayout);
+  document.getElementById("btn-tile-layout").addEventListener("click", () => {
+    if (isCompactViewport()) {
+      document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => w.classList.add("hidden"));
+      syncTaskbarState();
+    } else {
+      tileDefaultLayout();
+    }
+  });
+  document.getElementById("btn-start-tile").addEventListener("click", () => {
+    if (isCompactViewport()) {
+      // Toggle desktop app grid in compact mode
+      const anyOpen = [...document.querySelectorAll(".win95-window:not(.modal-win)")].some(w => !w.classList.contains("hidden"));
+      if (anyOpen) {
+        document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => w.classList.add("hidden"));
+        syncTaskbarState();
+      } else {
+        openWindow("win-briefing");
+      }
+    } else {
+      tileDefaultLayout();
+    }
+  });
   document.getElementById("btn-crt-toggle").addEventListener("click", () => {
     el.crtOverlay.classList.toggle("hidden");
   });
@@ -770,8 +820,11 @@ function bindEvents() {
   });
 
   el.editor.addEventListener("blur", () => setTimeout(hideAutocomplete, 130));
+  let resizeTimer = null;
   window.addEventListener("resize", () => {
     if (acItems.length > 0) positionAutocomplete();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => applyResponsiveMode(false), 120);
   });
 }
 
@@ -779,7 +832,7 @@ async function init() {
   loadProgress();
   bindEvents();
   initWindowDragging();
-  tileDefaultLayout();
+  applyResponsiveMode(true);
   updateClock();
   setInterval(updateClock, 15000);
 
