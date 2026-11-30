@@ -1,0 +1,790 @@
+import { CHAPTERS, CASES } from "./cases.js";
+import { getSuggestions, explainSqlErrorThai, validateStrictSql, highlightSql } from "./sql-helper.js";
+
+const STORAGE_KEY = "sql_detective_th_progress_v1";
+
+let SQL = null;
+let db = null;
+let currentCaseIndex = 0;
+let currentSchema = {};
+let hintLevel = 0;
+let solvedSet = new Set();
+let topZ = 20;
+
+// 5 SQL Query Tabs (just like Database Detective!)
+const queryTabs = ["", "", "", "", ""];
+let activeQueryTab = 0;
+const queryHistory = [];
+
+// Autocomplete state
+let acItems = [];
+let acSelected = 0;
+let acReplaceStart = 0;
+
+const el = {
+  crtOverlay: document.getElementById("crt-overlay"),
+  desktopTableIcons: document.getElementById("desktop-table-icons"),
+  caseList: document.getElementById("case-list"),
+  rankName: document.getElementById("rank-name"),
+  rankPill: document.getElementById("rank-pill"),
+  progressFill: document.getElementById("progress-fill"),
+  progressText: document.getElementById("progress-text"),
+  caseCode: document.getElementById("case-code"),
+  caseConcept: document.getElementById("case-concept"),
+  caseDifficulty: document.getElementById("case-difficulty"),
+  caseTitle: document.getElementById("case-title"),
+  caseBriefing: document.getElementById("case-briefing"),
+  caseClues: document.getElementById("case-clues"),
+  lessonSummary: document.getElementById("lesson-summary"),
+  lessonSyntax: document.getElementById("lesson-syntax"),
+  lessonPoints: document.getElementById("lesson-points"),
+  lessonExample: document.getElementById("lesson-example"),
+  hintBox: document.getElementById("hint-box"),
+  btnHint: document.getElementById("btn-hint"),
+  hintBtnLabel: document.getElementById("hint-btn-label"),
+  editor: document.getElementById("sql-editor"),
+  highlight: document.getElementById("sql-highlight"),
+  lineNumbers: document.getElementById("line-numbers"),
+  acPopup: document.getElementById("ac-popup"),
+  acHeader: document.getElementById("ac-header"),
+  acList: document.getElementById("ac-list"),
+  resultMeta: document.getElementById("result-meta"),
+  resultBody: document.getElementById("result-body"),
+  schemaList: document.getElementById("schema-list"),
+  historyList: document.getElementById("history-list"),
+  caseQuestion: document.getElementById("case-question"),
+  answerInput: document.getElementById("answer-input"),
+  answerFeedback: document.getElementById("answer-feedback"),
+  solvedModal: document.getElementById("solved-modal"),
+  modalTitle: document.getElementById("modal-title"),
+  modalDesc: document.getElementById("modal-desc"),
+  osClock: document.getElementById("os-clock"),
+  assistantBubble: document.getElementById("assistant-bubble"),
+  assistantText: document.getElementById("assistant-text"),
+};
+
+// ==================== Window Manager ====================
+function bringToFront(win) {
+  if (!win) return;
+  document.querySelectorAll(".win95-window").forEach(w => w.classList.remove("focused"));
+  win.style.zIndex = ++topZ;
+  win.classList.add("focused");
+}
+
+function openWindow(id) {
+  const win = document.getElementById(id);
+  if (!win) return;
+  win.classList.remove("hidden");
+  bringToFront(win);
+  syncTaskbarState();
+}
+
+function closeWindow(id) {
+  const win = document.getElementById(id);
+  if (!win) return;
+  win.classList.add("hidden");
+  if (id === "win-sql") hideAutocomplete();
+  syncTaskbarState();
+}
+
+function toggleWindow(id) {
+  const win = document.getElementById(id);
+  if (!win) return;
+  if (win.classList.contains("hidden")) {
+    openWindow(id);
+  } else if (!win.classList.contains("focused")) {
+    bringToFront(win);
+  } else {
+    closeWindow(id);
+  }
+}
+
+function syncTaskbarState() {
+  document.querySelectorAll("[data-toggle-win]").forEach(btn => {
+    const win = document.getElementById(btn.dataset.toggleWin);
+    btn.classList.toggle("active", win && !win.classList.contains("hidden"));
+  });
+}
+
+function tileDefaultLayout() {
+  const W = window.innerWidth;
+  const H = window.innerHeight - 44; // minus Win11 bottom taskbar
+  const leftRail = 190;
+  const pad = 10;
+  const usableW = Math.max(620, W - leftRail - pad * 2);
+  const rightW = Math.min(315, Math.max(265, Math.round(usableW * 0.27)));
+  const mainW = usableW - rightW - pad;
+
+  const briefH = Math.min(225, Math.max(185, Math.round(H * 0.30)));
+  const sqlH = Math.min(245, Math.max(200, Math.round(H * 0.34)));
+  const resH = Math.max(185, H - briefH - sqlH - pad * 4);
+
+  const schemaH = Math.round(H * 0.50);
+  const arrestH = Math.max(195, H - schemaH - pad * 3 - 56); // leave breathing room for Moleman peeker
+
+  setWinRect("win-briefing", leftRail, pad, mainW, briefH, true);
+  setWinRect("win-sql", leftRail, pad + briefH + pad, mainW, sqlH, true);
+  setWinRect("win-results", leftRail, pad + briefH + pad + sqlH + pad, mainW, resH, true);
+
+  setWinRect("win-schema", leftRail + mainW + pad, pad, rightW, schemaH, true);
+  setWinRect("win-arrest", leftRail + mainW + pad, pad + schemaH + pad, rightW, arrestH, true);
+
+  setWinRect("win-manual", Math.round((W - 540) / 2), 40, Math.min(540, W - 30), Math.min(410, H - 50), false);
+  setWinRect("win-cases", Math.round((W - 520) / 2), 30, Math.min(520, W - 30), Math.min(530, H - 40), false);
+  setWinRect("win-history", Math.round((W - 460) / 2), 60, Math.min(460, W - 30), 340, false);
+
+  bringToFront(document.getElementById("win-sql"));
+  syncTaskbarState();
+}
+
+function setWinRect(id, x, y, w, h, show) {
+  const win = document.getElementById(id);
+  if (!win) return;
+  win.style.left = `${x}px`;
+  win.style.top = `${y}px`;
+  win.style.width = `${w}px`;
+  win.style.height = `${h}px`;
+  if (show) win.classList.remove("hidden");
+  else win.classList.add("hidden");
+}
+
+function initWindowDragging() {
+  document.querySelectorAll(".win95-window").forEach(win => {
+    win.addEventListener("mousedown", () => bringToFront(win));
+    const handle = win.querySelector("[data-drag-handle]");
+    if (!handle) return;
+
+    handle.addEventListener("mousedown", (e) => {
+      if (e.target.closest("button")) return;
+      bringToFront(win);
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origLeft = win.offsetLeft;
+      const origTop = win.offsetTop;
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        const maxX = window.innerWidth - 100;
+        const maxY = window.innerHeight - 70;
+        win.style.left = `${Math.max(-120, Math.min(maxX, origLeft + dx))}px`;
+        win.style.top = `${Math.max(0, Math.min(maxY, origTop + dy))}px`;
+        if (win.id === "win-sql" && acItems.length > 0) positionAutocomplete();
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  });
+}
+
+// ==================== Progress & Rank ====================
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      solvedSet = new Set(data.solved || []);
+      if (typeof data.lastCase === "number" && data.lastCase >= 0 && data.lastCase < CASES.length) {
+        currentCaseIndex = data.lastCase;
+      }
+    }
+  } catch {}
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      solved: Array.from(solvedSet),
+      lastCase: currentCaseIndex
+    }));
+  } catch {}
+}
+
+function getRank(count) {
+  if (count >= 36) return "ยอดนักสืบฐานข้อมูล (Legend)";
+  if (count >= 30) return "ผู้บัญชาการสืบสวน";
+  if (count >= 24) return "ผู้กำกับการสืบสวน";
+  if (count >= 18) return "สารวัตรสืบสวน";
+  if (count >= 12) return "รองสารวัตร";
+  if (count >= 6) return "ร้อยเวรฝึกหัด";
+  return "นักเรียนนายร้อย";
+}
+
+function updateRankUI() {
+  const count = solvedSet.size;
+  const rank = getRank(count);
+  const pct = Math.round((count / CASES.length) * 100);
+  el.rankName.textContent = rank;
+  el.rankPill.textContent = `${rank} • ${count}/${CASES.length}`;
+  el.progressFill.style.width = `${pct}%`;
+  el.progressText.textContent = `ปิดคดีแล้ว ${count} / ${CASES.length}`;
+}
+
+function renderCaseList() {
+  el.caseList.innerHTML = "";
+  for (const ch of CHAPTERS) {
+    const header = document.createElement("div");
+    header.className = "chapter-header";
+    header.textContent = ch.title;
+    el.caseList.appendChild(header);
+
+    for (const c of CASES.filter(x => x.chapter === ch.id)) {
+      const idx = CASES.indexOf(c);
+      const isSolved = solvedSet.has(c.id);
+      const isActive = idx === currentCaseIndex;
+      const btn = document.createElement("button");
+      btn.className = `case-item${isActive ? " active" : ""}${isSolved ? " solved" : ""}`;
+      btn.innerHTML = `
+        <span class="case-status">${isSolved ? "✓" : c.id}</span>
+        <div>
+          <div class="case-item-title">${c.title}</div>
+          <div class="case-item-concept">${c.concept}</div>
+        </div>
+      `;
+      btn.addEventListener("click", () => {
+        loadCase(idx);
+        closeWindow("win-cases");
+        openWindow("win-briefing");
+      });
+      el.caseList.appendChild(btn);
+    }
+  }
+  updateRankUI();
+}
+
+// ==================== SQLite, Schema & Desktop Table Icons ====================
+function extractSchema() {
+  currentSchema = {};
+  const tablesRes = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+  if (!tablesRes.length) return;
+  for (const row of tablesRes[0].values) {
+    const tName = row[0];
+    const colRes = db.exec(`PRAGMA table_info("${tName}")`);
+    currentSchema[tName] = colRes.length ? colRes[0].values.map(r => r[1]) : [];
+  }
+}
+
+function renderSchemaAndDesktopTables() {
+  el.schemaList.innerHTML = "";
+  el.desktopTableIcons.innerHTML = "";
+
+  for (const [tName, cols] of Object.entries(currentSchema)) {
+    // 1. Live Desktop Table Icon (just like cops / timesheet icons with padlock!)
+    const iconBtn = document.createElement("button");
+    iconBtn.className = "desk-icon";
+    iconBtn.type = "button";
+    iconBtn.title = `ดับเบิลคลิกหรือคลิกเพื่อดูตัวอย่างตาราง ${tName}`;
+    iconBtn.innerHTML = `
+      <span class="desk-svg">
+        <svg width="36" height="36" viewBox="0 0 32 32" shape-rendering="crispEdges">
+          <rect x="5" y="3" width="19" height="25" fill="#FFF" stroke="#000" stroke-width="1.5"/>
+          <rect x="7" y="6" width="15" height="3" fill="#DC2626"/>
+          <line x1="7" y1="12" x2="22" y2="12" stroke="#9CA3AF" stroke-width="1.5"/>
+          <line x1="7" y1="16" x2="22" y2="16" stroke="#9CA3AF" stroke-width="1.5"/>
+          <line x1="7" y1="20" x2="22" y2="20" stroke="#9CA3AF" stroke-width="1.5"/>
+          <rect x="20" y="20" width="8" height="7" fill="#FACC15" stroke="#000" stroke-width="1.2"/>
+        </svg>
+      </span>
+      <span class="desk-label">${tName}</span>
+    `;
+    iconBtn.addEventListener("click", () => {
+      openWindow("win-sql");
+      el.editor.value = `SELECT * FROM ${tName} LIMIT 15`;
+      queryTabs[activeQueryTab] = el.editor.value;
+      updateLineNumbers();
+      runQuery();
+    });
+    el.desktopTableIcons.appendChild(iconBtn);
+
+    // 2. Schema Window Card
+    const box = document.createElement("div");
+    box.className = "schema-table";
+    box.innerHTML = `
+      <div class="schema-table-head">
+        <span class="schema-table-name" title="คลิกเพื่อแทรกชื่อตาราง">${tName}</span>
+        <button class="win95-btn btn-xs preview-btn" type="button">ดูตัวอย่าง</button>
+      </div>
+      <div class="schema-cols"></div>
+    `;
+    box.querySelector(".schema-table-name").addEventListener("click", () => {
+      openWindow("win-sql");
+      insertAtCursor(tName + " ");
+    });
+    box.querySelector(".preview-btn").addEventListener("click", () => {
+      openWindow("win-sql");
+      el.editor.value = `SELECT * FROM ${tName} LIMIT 15`;
+      queryTabs[activeQueryTab] = el.editor.value;
+      updateLineNumbers();
+      runQuery();
+    });
+
+    const colsWrap = box.querySelector(".schema-cols");
+    for (const col of cols) {
+      const chip = document.createElement("span");
+      chip.className = "col-chip";
+      chip.textContent = col;
+      chip.addEventListener("click", () => {
+        openWindow("win-sql");
+        insertAtCursor(col);
+      });
+      colsWrap.appendChild(chip);
+    }
+    el.schemaList.appendChild(box);
+  }
+}
+
+function switchQueryTab(idx) {
+  queryTabs[activeQueryTab] = el.editor.value;
+  activeQueryTab = idx;
+  document.querySelectorAll(".qtab").forEach((b, i) => b.classList.toggle("active", i === idx));
+  el.editor.value = queryTabs[activeQueryTab];
+  updateLineNumbers();
+  hideAutocomplete();
+  el.editor.focus();
+}
+
+function renderHistory() {
+  if (!queryHistory.length) {
+    el.historyList.innerHTML = `<div class="empty-state">ยังไม่มีประวัติคำสั่งในคดีนี้</div>`;
+    return;
+  }
+  el.historyList.innerHTML = "";
+  for (const q of queryHistory) {
+    const btn = document.createElement("button");
+    btn.className = "history-item";
+    btn.textContent = q;
+    btn.addEventListener("click", () => {
+      openWindow("win-sql");
+      el.editor.value = q;
+      queryTabs[activeQueryTab] = q;
+      updateLineNumbers();
+      closeWindow("win-history");
+      el.editor.focus();
+    });
+    el.historyList.appendChild(btn);
+  }
+}
+
+function loadCase(index) {
+  currentCaseIndex = Math.max(0, Math.min(CASES.length - 1, index));
+  const c = CASES[currentCaseIndex];
+  saveProgress();
+
+  if (db) db.close();
+  db = new SQL.Database();
+  db.run(c.setupSql);
+  extractSchema();
+
+  el.caseCode.textContent = c.code;
+  el.caseConcept.textContent = c.concept;
+  el.caseDifficulty.textContent = c.difficulty;
+  el.caseTitle.textContent = c.title;
+
+  el.caseBriefing.innerHTML = c.briefing;
+  el.caseClues.innerHTML = c.clues.map(cl => `<li>${cl}</li>`).join("");
+
+  el.lessonSummary.innerHTML = c.lesson.summary;
+  el.lessonSyntax.textContent = c.lesson.syntax;
+  el.lessonPoints.innerHTML = c.lesson.points.map(p => `<li>${p}</li>`).join("");
+  el.lessonExample.textContent = c.lesson.example;
+
+  hintLevel = 0;
+  el.hintBtnLabel.textContent = `ขอคำใบ้ (0/${c.hints.length})`;
+  el.hintBox.classList.add("hidden");
+  el.hintBox.textContent = "";
+
+  // Clear tabs for fresh case
+  for (let i = 0; i < queryTabs.length; i++) queryTabs[i] = "";
+  activeQueryTab = 0;
+  document.querySelectorAll(".qtab").forEach((b, i) => b.classList.toggle("active", i === 0));
+  el.editor.value = "";
+  updateLineNumbers();
+  hideAutocomplete();
+
+  el.resultMeta.textContent = "พร้อมทำงาน";
+  el.resultBody.innerHTML = `<div class="empty-state">พิมพ์คำสั่ง SQL แล้วกด "ส่งคำสั่ง" หรือคลิกไอคอนตารางทางซ้ายเพื่อดูข้อมูลตัวอย่าง</div>`;
+
+  el.caseQuestion.textContent = c.question;
+  el.answerInput.value = "";
+  el.answerInput.placeholder = c.answerPlaceholder;
+  el.answerFeedback.classList.add("hidden");
+
+  el.assistantText.innerHTML = `สวัสดีนักสืบ! ผมเด็กฝึกงานแผนกมนุษย์ตุ่นครับ คดีนี้ฝึกคำสั่ง <code>${c.concept}</code> ถ้าติดขัดกดเปิด <b>คู่มือ SQL</b> หรือขอคำใบ้ได้เลย!`;
+
+  renderSchemaAndDesktopTables();
+  renderCaseList();
+}
+
+function runQuery() {
+  const sql = el.editor.value.trim();
+  queryTabs[activeQueryTab] = el.editor.value;
+  hideAutocomplete();
+  openWindow("win-results");
+
+  if (!sql) {
+    el.resultMeta.textContent = "ยังไม่ได้พิมพ์คำสั่ง";
+    el.resultBody.innerHTML = `<div class="empty-state">กรุณาพิมพ์คำสั่ง SQL ก่อนกดส่งคำสั่งครับ</div>`;
+    return;
+  }
+
+  // Record in history
+  if (queryHistory[0] !== sql) {
+    queryHistory.unshift(sql);
+    if (queryHistory.length > 25) queryHistory.pop();
+    renderHistory();
+  }
+
+  // Strict ANSI SQL Check
+  const strictErr = validateStrictSql(sql, currentSchema);
+  if (strictErr) {
+    el.resultMeta.textContent = "ไม่ผ่านมาตรฐาน SQL";
+    el.resultBody.innerHTML = `
+      <div class="error-box">
+        <div class="error-title">⚠ ${escapeHtml(strictErr.title)}</div>
+        <div class="error-detail">${escapeHtml(strictErr.detail)}</div>
+        <div class="error-fix">แนะนำ: ${escapeHtml(strictErr.fix)}</div>
+      </div>
+    `;
+    return;
+  }
+
+  const t0 = performance.now();
+  try {
+    const res = db.exec(sql);
+    const ms = (performance.now() - t0).toFixed(1);
+
+    if (!res.length) {
+      el.resultMeta.textContent = `0 แถว (${ms} ms)`;
+      el.resultBody.innerHTML = `<div class="empty-state">ไม่พบข้อมูลที่ตรงตามเงื่อนไข ลองเช็กค่าใน WHERE อีกครั้งครับ</div>`;
+      return;
+    }
+
+    const { columns, values } = res[0];
+    el.resultMeta.textContent = `พบ ${values.length} แถว • ${columns.length} คอลัมน์ (${ms} ms)`;
+
+    const table = document.createElement("table");
+    table.className = "data-table";
+    table.innerHTML = `<thead><tr>${columns.map(col => `<th>${escapeHtml(col)}</th>`).join("")}</tr></thead>`;
+
+    const tbody = document.createElement("tbody");
+    for (const row of values) {
+      const tr = document.createElement("tr");
+      for (const cell of row) {
+        const td = document.createElement("td");
+        if (cell === null || cell === undefined) {
+          td.textContent = "NULL";
+          td.className = "null-val";
+        } else {
+          td.textContent = String(cell);
+          td.title = "คลิกเพื่อใส่ค่านี้ลงหน้าต่างออกหมายจับ";
+          td.addEventListener("click", () => {
+            openWindow("win-arrest");
+            el.answerInput.value = String(cell);
+            el.answerInput.focus();
+          });
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    el.resultBody.innerHTML = "";
+    el.resultBody.appendChild(table);
+  } catch (err) {
+    const info = explainSqlErrorThai(sql, err.message, currentSchema);
+    el.resultMeta.textContent = "SQL Error";
+    el.resultBody.innerHTML = `
+      <div class="error-box">
+        <div class="error-title">⚠ ${escapeHtml(info.title)}</div>
+        <div class="error-detail">${escapeHtml(info.detail)}</div>
+        <div class="error-fix">แนะนำ: ${escapeHtml(info.fix)}</div>
+      </div>
+    `;
+  }
+}
+
+function showNextHint() {
+  const c = CASES[currentCaseIndex];
+  if (hintLevel < c.hints.length) hintLevel++;
+  el.hintBtnLabel.textContent = `ขอคำใบ้ (${hintLevel}/${c.hints.length})`;
+  el.hintBox.textContent = c.hints.slice(0, hintLevel).join("\n\n");
+  el.hintBox.classList.remove("hidden");
+  openWindow("win-briefing");
+}
+
+function submitAnswer() {
+  const c = CASES[currentCaseIndex];
+  const userAns = el.answerInput.value.trim().replace(/,/g, "");
+  const expected = c.expectedAnswer.trim().replace(/,/g, "");
+
+  if (!userAns) {
+    showFeedback("กรุณาพิมพ์คำตอบ (หรือคลิกที่ชื่อผู้ต้องสงสัยในตารางผลลัพธ์)", false);
+    return;
+  }
+
+  if (userAns.toLowerCase() === expected.toLowerCase()) {
+    solvedSet.add(c.id);
+    saveProgress();
+    renderCaseList();
+    showFeedback("ถูกต้อง! ปิดคดีสำเร็จ", true);
+
+    el.modalTitle.textContent = `ปิดคดี ${c.code} สำเร็จ!`;
+    el.modalDesc.textContent = currentCaseIndex < CASES.length - 1
+      ? `จับกุม "${c.expectedAnswer}" เรียบร้อย! พร้อมลุยคดีต่อไปหรือยังนักสืบ?`
+      : `สุดยอด! คุณพิชิตครบทั้ง ${CASES.length} คดีและได้เลื่อนยศเป็น "ยอดนักสืบฐานข้อมูล" แล้ว!`;
+    document.getElementById("btn-modal-next").style.display = currentCaseIndex < CASES.length - 1 ? "" : "none";
+    el.solvedModal.classList.remove("hidden");
+  } else {
+    showFeedback("ยังไม่ถูกต้องครับ ลองเช็กเบาะแสหรือกดขอคำใบ้ดูนะ", false);
+  }
+}
+
+function showFeedback(msg, isOk) {
+  el.answerFeedback.textContent = msg;
+  el.answerFeedback.className = `feedback ${isOk ? "ok" : "err"}`;
+}
+
+// ==================== GLOBAL Fixed Autocomplete ====================
+function positionAutocomplete() {
+  const rect = el.editor.getBoundingClientRect();
+  const popupW = Math.min(520, window.innerWidth - 24);
+  const popupH = Math.min(285, el.acPopup.offsetHeight || 250);
+  let left = Math.max(12, Math.min(rect.left + 8, window.innerWidth - popupW - 12));
+  let top = rect.bottom + 4;
+  if (top + popupH > window.innerHeight - 42) {
+    top = Math.max(8, rect.top - popupH - 4);
+  }
+  el.acPopup.style.left = `${left}px`;
+  el.acPopup.style.top = `${top}px`;
+  el.acPopup.style.width = `${popupW}px`;
+}
+
+function updateAutocomplete(forceOpen = false) {
+  const text = el.editor.value;
+  const caret = el.editor.selectionStart;
+  const res = getSuggestions(text, caret, currentSchema, forceOpen);
+  acItems = res.items;
+  acReplaceStart = res.replaceStart;
+  acSelected = 0;
+
+  if (!acItems.length) {
+    hideAutocomplete();
+    return;
+  }
+
+  el.acHeader.textContent = res.dotTable
+    ? `SQL IntelliSense — คอลัมน์ในตาราง ${res.dotTable}`
+    : `SQL IntelliSense — ตัวช่วยเขียน SQL (${Object.keys(currentSchema).length} ตารางในคดีนี้)`;
+
+  renderAutocompleteList();
+  el.acPopup.classList.remove("hidden");
+  positionAutocomplete();
+}
+
+function renderAutocompleteList() {
+  el.acList.innerHTML = "";
+  acItems.forEach((item, idx) => {
+    const row = document.createElement("div");
+    row.className = `ac-item${idx === acSelected ? " selected" : ""}`;
+    row.innerHTML = `
+      <span class="ac-badge ac-badge-${item.kind}">${item.kind}</span>
+      <span class="ac-label">${escapeHtml(item.label)}</span>
+      <span class="ac-desc">${escapeHtml(item.desc)}</span>
+    `;
+    row.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      applyAutocomplete(item);
+    });
+    el.acList.appendChild(row);
+  });
+}
+
+function applyAutocomplete(item) {
+  const text = el.editor.value;
+  const caret = el.editor.selectionStart;
+  const newText = text.slice(0, acReplaceStart) + item.insert + text.slice(caret);
+  const newCaret = acReplaceStart + item.insert.length - (item.back || 0);
+  el.editor.value = newText;
+  queryTabs[activeQueryTab] = newText;
+  el.editor.focus();
+  el.editor.setSelectionRange(newCaret, newCaret);
+  updateLineNumbers();
+  hideAutocomplete();
+}
+
+function hideAutocomplete() {
+  acItems = [];
+  el.acPopup.classList.add("hidden");
+}
+
+function insertAtCursor(str) {
+  const start = el.editor.selectionStart;
+  const end = el.editor.selectionEnd;
+  const text = el.editor.value;
+  el.editor.value = text.slice(0, start) + str + text.slice(end);
+  queryTabs[activeQueryTab] = el.editor.value;
+  const pos = start + str.length;
+  el.editor.focus();
+  el.editor.setSelectionRange(pos, pos);
+  updateLineNumbers();
+}
+
+function updateLineNumbers() {
+  const val = el.editor.value;
+  const lines = val.split("\n").length;
+  let out = "";
+  for (let i = 1; i <= Math.max(lines, 6); i++) out += i + "\n";
+  el.lineNumbers.textContent = out;
+  if (el.highlight) {
+    el.highlight.innerHTML = highlightSql(val, currentSchema);
+    el.highlight.scrollTop = el.editor.scrollTop;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function updateClock() {
+  const now = new Date();
+  el.osClock.textContent = now.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+}
+
+// ==================== Events & Boot ====================
+function bindEvents() {
+  document.querySelectorAll("[data-open-win]").forEach(btn => {
+    btn.addEventListener("click", () => openWindow(btn.dataset.openWin));
+  });
+  document.querySelectorAll("[data-close-win]").forEach(btn => {
+    btn.addEventListener("click", () => closeWindow(btn.dataset.closeWin));
+  });
+  document.querySelectorAll("[data-toggle-win]").forEach(btn => {
+    btn.addEventListener("click", () => toggleWindow(btn.dataset.toggleWin));
+  });
+  document.querySelectorAll(".qtab").forEach(btn => {
+    btn.addEventListener("click", () => switchQueryTab(Number(btn.dataset.qtab)));
+  });
+
+  document.getElementById("btn-tile-layout").addEventListener("click", tileDefaultLayout);
+  document.getElementById("btn-start-tile").addEventListener("click", tileDefaultLayout);
+  document.getElementById("btn-crt-toggle").addEventListener("click", () => {
+    el.crtOverlay.classList.toggle("hidden");
+  });
+  document.getElementById("btn-history").addEventListener("click", () => {
+    renderHistory();
+    openWindow("win-history");
+  });
+
+  el.btnHint.addEventListener("click", showNextHint);
+
+  document.getElementById("btn-try-example").addEventListener("click", () => {
+    openWindow("win-sql");
+    el.editor.value = CASES[currentCaseIndex].lesson.example;
+    queryTabs[activeQueryTab] = el.editor.value;
+    updateLineNumbers();
+    el.editor.focus();
+  });
+
+  document.getElementById("btn-run").addEventListener("click", runQuery);
+  document.getElementById("btn-clear").addEventListener("click", () => {
+    el.editor.value = "";
+    queryTabs[activeQueryTab] = "";
+    updateLineNumbers();
+    hideAutocomplete();
+    el.editor.focus();
+  });
+  document.getElementById("btn-autocomplete").addEventListener("click", () => {
+    el.editor.focus();
+    updateAutocomplete(true);
+  });
+
+  document.getElementById("btn-submit").addEventListener("click", submitAnswer);
+  el.answerInput.addEventListener("keydown", (e) => { if (e.key === "Enter") submitAnswer(); });
+
+  document.getElementById("btn-prev-case").addEventListener("click", () => loadCase(currentCaseIndex - 1));
+  document.getElementById("btn-next-case").addEventListener("click", () => loadCase(currentCaseIndex + 1));
+
+  document.getElementById("btn-modal-stay").addEventListener("click", () => el.solvedModal.classList.add("hidden"));
+  document.getElementById("btn-modal-next").addEventListener("click", () => {
+    el.solvedModal.classList.add("hidden");
+    loadCase(currentCaseIndex + 1);
+  });
+
+  document.getElementById("btn-reset-progress").addEventListener("click", () => {
+    if (confirm("ต้องการรีเซ็ตความคืบหน้าทุกคดีใช่ไหม?")) {
+      solvedSet.clear();
+      saveProgress();
+      loadCase(0);
+    }
+  });
+
+  // Peeking Detective Moleman
+  document.getElementById("btn-assistant").addEventListener("click", () => {
+    el.assistantBubble.classList.toggle("hidden");
+  });
+  document.getElementById("btn-assist-close").addEventListener("click", () => {
+    el.assistantBubble.classList.add("hidden");
+  });
+  document.getElementById("btn-assist-manual").addEventListener("click", () => {
+    el.assistantBubble.classList.add("hidden");
+    openWindow("win-manual");
+  });
+  document.getElementById("btn-assist-hint").addEventListener("click", () => {
+    el.assistantBubble.classList.add("hidden");
+    showNextHint();
+  });
+
+  // Editor keyboard & autocomplete
+  el.editor.addEventListener("input", () => {
+    queryTabs[activeQueryTab] = el.editor.value;
+    updateLineNumbers();
+    updateAutocomplete(false);
+  });
+  el.editor.addEventListener("scroll", () => {
+    if (el.highlight) el.highlight.scrollTop = el.editor.scrollTop;
+    el.lineNumbers.scrollTop = el.editor.scrollTop;
+  });
+
+  el.editor.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); runQuery(); return; }
+    if (e.ctrlKey && e.code === "Space") { e.preventDefault(); updateAutocomplete(true); return; }
+
+    if (acItems.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault(); acSelected = (acSelected + 1) % acItems.length; renderAutocompleteList(); return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault(); acSelected = (acSelected - 1 + acItems.length) % acItems.length; renderAutocompleteList(); return;
+      }
+      if (e.key === "Tab" || e.key === "Enter") {
+        e.preventDefault(); applyAutocomplete(acItems[acSelected]); return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault(); hideAutocomplete(); return;
+      }
+    }
+  });
+
+  el.editor.addEventListener("blur", () => setTimeout(hideAutocomplete, 130));
+  window.addEventListener("resize", () => {
+    if (acItems.length > 0) positionAutocomplete();
+  });
+}
+
+async function init() {
+  loadProgress();
+  bindEvents();
+  initWindowDragging();
+  tileDefaultLayout();
+  updateClock();
+  setInterval(updateClock, 15000);
+
+  SQL = await window.initSqlJs({ locateFile: file => `lib/${file}` });
+  loadCase(currentCaseIndex);
+}
+
+init();

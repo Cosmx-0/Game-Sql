@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>copOS — Database Detective TH</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Optional Subtle CRT Scanline Overlay -->
+  <div id="crt-overlay" class="crt-overlay hidden" aria-hidden="true"></div>
+
+  <!-- Classic CopOS Teal Desktop -->
+  <main id="desktop" class="desktop">
+    <!-- Left Desktop Icons (2-column retro grid + live case table icons!) -->
+    <nav class="desktop-icons" aria-label="ไอคอนหน้าจอ CopOS">
+      <button class="desk-icon" id="btn-tile-layout" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <rect x="3" y="4" width="26" height="22" fill="#C0C0C0" stroke="#000" stroke-width="1.5"/>
+            <rect x="5" y="6" width="22" height="4" fill="#000080"/>
+            <rect x="6" y="12" width="9" height="11" fill="#FFF" stroke="#808080"/>
+            <rect x="17" y="12" width="9" height="11" fill="#FFF" stroke="#808080"/>
+          </svg>
+        </span>
+        <span class="desk-label">จัดหน้าต่าง</span>
+      </button>
+
+      <button class="desk-icon" id="btn-crt-toggle" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <circle cx="16" cy="16" r="10" fill="#B0B8C4" stroke="#000" stroke-width="1.5"/>
+            <circle cx="16" cy="16" r="4" fill="#008080" stroke="#000" stroke-width="1.5"/>
+            <rect x="14" y="2" width="4" height="5" fill="#B0B8C4" stroke="#000"/>
+            <rect x="14" y="25" width="4" height="5" fill="#B0B8C4" stroke="#000"/>
+            <rect x="2" y="14" width="5" height="4" fill="#B0B8C4" stroke="#000"/>
+            <rect x="25" y="14" width="5" height="4" fill="#B0B8C4" stroke="#000"/>
+          </svg>
+        </span>
+        <span class="desk-label">จอ CRT</span>
+      </button>
+
+      <button class="desk-icon" data-open-win="win-briefing" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <rect x="3" y="7" width="26" height="18" fill="#FFF8F8" stroke="#000" stroke-width="1.5"/>
+            <polyline points="3,8 16,18 29,8" fill="none" stroke="#CC3366" stroke-width="2"/>
+          </svg>
+        </span>
+        <span class="desk-label">ข้อความคดี</span>
+      </button>
+
+      <button class="desk-icon" data-open-win="win-cases" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <path d="M3 8 H12 L15 11 H29 V26 H3 Z" fill="#F2C94C" stroke="#000" stroke-width="1.5"/>
+            <rect x="3" y="12" width="26" height="14" fill="#F6D568" stroke="#000" stroke-width="1.5"/>
+          </svg>
+        </span>
+        <span class="desk-label">แฟ้มคดี (36)</span>
+      </button>
+
+      <button class="desk-icon" data-open-win="win-manual" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <rect x="5" y="4" width="21" height="24" fill="#2563EB" stroke="#000" stroke-width="1.5"/>
+            <rect x="5" y="4" width="4" height="24" fill="#1E3A8A" stroke="#000" stroke-width="1.5"/>
+            <rect x="11" y="9" width="12" height="5" fill="#FACC15" stroke="#000"/>
+            <rect x="11" y="17" width="10" height="2" fill="#FFF"/>
+            <rect x="11" y="21" width="8" height="2" fill="#FFF"/>
+          </svg>
+        </span>
+        <span class="desk-label">คู่มือ SQL</span>
+      </button>
+
+      <button class="desk-icon" data-open-win="win-sql" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <rect x="3" y="5" width="26" height="22" fill="#F7EBFF" stroke="#000" stroke-width="1.5"/>
+            <rect x="3" y="5" width="26" height="5" fill="#000080"/>
+            <text x="6" y="21" font-family="monospace" font-size="10" font-weight="bold" fill="#8B2FC9">SQL</text>
+          </svg>
+        </span>
+        <span class="desk-label">ค้นหาฐานข้อมูล</span>
+      </button>
+
+      <button class="desk-icon" data-open-win="win-schema" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <rect x="5" y="4" width="20" height="24" fill="#FFF" stroke="#000" stroke-width="1.5"/>
+            <rect x="7" y="7" width="16" height="3" fill="#DC2626"/>
+            <line x1="7" y1="13" x2="23" y2="13" stroke="#808080" stroke-width="1.5"/>
+            <line x1="7" y1="17" x2="23" y2="17" stroke="#808080" stroke-width="1.5"/>
+            <line x1="7" y1="21" x2="23" y2="21" stroke="#808080" stroke-width="1.5"/>
+            <rect x="20" y="19" width="8" height="7" fill="#FACC15" stroke="#000" stroke-width="1.2"/>
+          </svg>
+        </span>
+        <span class="desk-label">ตารางข้อมูล</span>
+      </button>
+
+      <button class="desk-icon" data-open-win="win-arrest" type="button">
+        <span class="desk-svg">
+          <svg width="38" height="38" viewBox="0 0 32 32" shape-rendering="crispEdges">
+            <path d="M16 3 L27 8 V16 C27 22 22 27 16 29 C10 27 5 22 5 16 V8 Z" fill="#FACC15" stroke="#000" stroke-width="1.5"/>
+            <circle cx="16" cy="15" r="4" fill="#000080"/>
+          </svg>
+        </span>
+        <span class="desk-label">ออกหมายจับ</span>
+      </button>
+
+      <!-- Live Current Case Table File Icons (auto-populated like cops / timesheet in Database Detective!) -->
+      <div id="desktop-table-icons" class="desktop-table-icons"></div>
+    </nav>
+
+    <!-- ==================== WINDOW 1: BRIEFING / TRANSCRIPT ==================== -->
+    <section id="win-briefing" class="win95-window" data-win="win-briefing">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">
+          <span id="case-code" class="title-code">CASE-001</span>
+          <span>— ข้อความคดี &amp; เบาะแส</span>
+        </div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-briefing" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-briefing" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-toolbar">
+        <button id="btn-prev-case" class="win95-btn btn-xs" type="button">◀ คดีก่อนหน้า</button>
+        <button id="btn-next-case" class="win95-btn btn-xs" type="button">คดีถัดไป ▶</button>
+        <span id="case-concept" class="retro-tag tag-purple">SELECT * FROM</span>
+        <span id="case-difficulty" class="retro-tag tag-gray">เริ่มต้น</span>
+        <div class="spacer"></div>
+        <button class="win95-btn btn-xs" data-open-win="win-manual" type="button">📖 คู่มือ SQL</button>
+        <button id="btn-hint" class="win95-btn btn-xs" type="button"><span id="hint-btn-label">ขอคำใบ้ (0/3)</span></button>
+      </div>
+      <div class="win95-body paper-lilac">
+        <h2 id="case-title" class="briefing-title">กำลังโหลดคดี...</h2>
+        <p id="case-briefing" class="briefing-text"></p>
+        <div class="clue-heading">เบาะแสที่พบ:</div>
+        <ul id="case-clues" class="clue-list"></ul>
+        <div id="hint-box" class="hint-box hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 2: SQL SEARCH (5 TABS LIKE SCREENSHOT #2!) ==================== -->
+    <section id="win-sql" class="win95-window" data-win="win-sql">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">ค้นหาฐานข้อมูล</div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-sql" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-sql" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body sql-window-body">
+        <!-- Classic 5 Query Tabs (Tab 1 .. Tab 5) -->
+        <div class="query-tabs" role="tablist">
+          <button class="qtab active" data-qtab="0" type="button">Tab 1</button>
+          <button class="qtab" data-qtab="1" type="button">Tab 2</button>
+          <button class="qtab" data-qtab="2" type="button">Tab 3</button>
+          <button class="qtab" data-qtab="3" type="button">Tab 4</button>
+          <button class="qtab" data-qtab="4" type="button">Tab 5</button>
+        </div>
+
+        <!-- Lavender Sunken SQL Editor with Real-time Database Detective Colors -->
+        <div class="editor-sunken">
+          <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+          <div class="code-stage">
+            <pre id="sql-highlight" class="sql-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="sql-editor"
+              class="sql-textarea"
+              aria-label="ช่องพิมพ์คำสั่ง SQL"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              placeholder="SELECT * FROM ... (พิมพ์ 1-2 ตัว หรือกด Ctrl+Space เพื่อดูตัวช่วย)"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- Classic Bottom Bar (just like Database Detective: View History | Autocomplete | Clear | ส่งคำสั่ง) -->
+        <div class="sql-bottom-bar">
+          <button id="btn-history" class="win95-btn" type="button">View History</button>
+          <button id="btn-autocomplete" class="win95-btn" type="button">ตัวช่วย (Ctrl+Space)</button>
+          <button id="btn-clear" class="win95-btn" type="button">ล้าง</button>
+          <div class="spacer"></div>
+          <button id="btn-run" class="win95-btn btn-primary-95" type="button">ส่งคำสั่ง (Ctrl+Enter)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 3: QUERY RESULT TABLE WINDOW ==================== -->
+    <section id="win-results" class="win95-window" data-win="win-results">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">ผลลัพธ์การค้นหา — <span id="result-meta">พร้อมทำงาน</span></div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-results" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-results" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body results-body-wrap">
+        <div id="result-body" class="result-sunken">
+          <div class="empty-state">พิมพ์คำสั่ง SQL แล้วกด "ส่งคำสั่ง" หรือคลิกไอคอนตารางบนหน้าจอเพื่อดูข้อมูลตัวอย่าง</div>
+        </div>
+        <div class="win95-statusbar">
+          <span>คลิกช่องข้อมูลในตารางเพื่อคัดลอกไปใส่หน้าต่าง "ออกหมายจับ" ทันที</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 4: SCHEMA TABLES ==================== -->
+    <section id="win-schema" class="win95-window" data-win="win-schema">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">ตารางข้อมูลในคดีนี้</div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-schema" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-schema" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body">
+        <div class="schema-tip">คลิกชื่อตารางหรือคอลัมน์เพื่อแทรกลงช่อง SQL ทันที</div>
+        <div id="schema-list" class="schema-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 5: ARREST WARRANT ==================== -->
+    <section id="win-arrest" class="win95-window" data-win="win-arrest">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">ออกหมายจับ / ปิดคดี</div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-arrest" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-arrest" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body arrest-body">
+        <label id="case-question" class="question-label" for="answer-input"></label>
+        <input id="answer-input" class="win95-input" type="text" placeholder="พิมพ์ชื่อผู้ต้องสงสัยหรือคำตอบ..." />
+        <button id="btn-submit" class="win95-btn btn-arrest-95" type="button">ออกหมายจับ &amp; ส่งคำตอบ</button>
+        <div id="answer-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 6: INSTRUCTION MANUAL ==================== -->
+    <section id="win-manual" class="win95-window hidden" data-win="win-manual">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">คู่มือการใช้งาน SQL (มินิบทเรียนทีละขั้น)</div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-manual" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-manual" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body paper-cream">
+        <p id="lesson-summary" class="briefing-text"></p>
+        <div class="syntax-box">
+          <div class="syntax-label">โครงสร้างคำสั่ง:</div>
+          <pre id="lesson-syntax"></pre>
+        </div>
+        <ul id="lesson-points" class="clue-list"></ul>
+        <div class="example-row">
+          <code id="lesson-example"></code>
+          <button id="btn-try-example" class="win95-btn btn-primary-95" type="button">วางตัวอย่างลงช่อง SQL</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 7: CASE FILES (36 CASES / 8 CHAPTERS) ==================== -->
+    <section id="win-cases" class="win95-window hidden" data-win="win-cases">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">แฟ้มคดีทั้งหมด (36 คดี • 8 บทเรียน)</div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-cases" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-cases" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body">
+        <div class="rank-panel">
+          <div class="rank-row">
+            <span>ยศปัจจุบัน: <strong id="rank-name">นักเรียนนายร้อย</strong></span>
+            <button id="btn-reset-progress" class="win95-btn btn-xs" type="button">รีเซ็ตเซฟ</button>
+          </div>
+          <div class="win95-progress">
+            <div id="progress-fill" class="win95-progress-fill" style="width: 0%"></div>
+          </div>
+          <div id="progress-text" class="rank-sub">ปิดคดีแล้ว 0 / 36</div>
+        </div>
+        <div id="case-list" class="case-list-sunken"></div>
+      </div>
+    </section>
+
+    <!-- ==================== WINDOW 8: QUERY HISTORY ==================== -->
+    <section id="win-history" class="win95-window hidden" data-win="win-history">
+      <div class="win95-titlebar" data-drag-handle>
+        <div class="win95-title">ประวัติคำสั่ง SQL (Query History)</div>
+        <div class="win95-controls">
+          <button class="win95-ctrl-btn" data-close-win="win-history" aria-label="ย่อหน้าต่าง" type="button">_</button>
+          <button class="win95-ctrl-btn" data-close-win="win-history" aria-label="ปิดหน้าต่าง" type="button">✕</button>
+        </div>
+      </div>
+      <div class="win95-body">
+        <div class="schema-tip">คลิกที่คำสั่งเก่าเพื่อโหลดกลับเข้าไปในช่อง SQL</div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </section>
+
+    <!-- Cute Retro Peeking Detective Moleman (Just like Database Detective!) -->
+    <div class="mole-wrap">
+      <div id="assistant-bubble" class="mole-bubble hidden">
+        <div id="assistant-text"></div>
+        <div class="mole-actions">
+          <button id="btn-assist-manual" class="win95-btn btn-xs" type="button">เปิดคู่มือ SQL</button>
+          <button id="btn-assist-hint" class="win95-btn btn-xs btn-primary-95" type="button">ขอคำใบ้</button>
+          <button id="btn-assist-close" class="win95-btn btn-xs" type="button">ปิด</button>
+        </div>
+      </div>
+      <button id="btn-assistant" class="mole-peeker" type="button" title="ผู้ช่วยนักสืบมนุษย์ตุ่น (คลิกเพื่อขอความช่วยเหลือ)">
+        <svg width="86" height="68" viewBox="0 0 86 68" aria-hidden="true">
+          <!-- Cute Detective Moleman peeking above taskbar -->
+          <ellipse cx="43" cy="58" rx="31" ry="26" fill="#7B5647" stroke="#1E1410" stroke-width="2.5"/>
+          <!-- Little paws gripping taskbar -->
+          <ellipse cx="14" cy="63" rx="9" ry="6" fill="#C99B88" stroke="#1E1410" stroke-width="2"/>
+          <ellipse cx="72" cy="63" rx="9" ry="6" fill="#C99B88" stroke="#1E1410" stroke-width="2"/>
+          <!-- Police cap -->
+          <path d="M24 28 Q43 13 62 28 L59 35 H27 Z" fill="#2A3F8F" stroke="#1E1410" stroke-width="2.2"/>
+          <rect x="26" y="32" width="34" height="5" rx="2" fill="#182559" stroke="#1E1410" stroke-width="1.8"/>
+          <polygon points="43,19 46,24 43,28 40,24" fill="#FACC15" stroke="#1E1410" stroke-width="1.2"/>
+          <!-- Glasses & eyes -->
+          <rect x="22" y="39" width="18" height="10" rx="4" fill="#FFF" stroke="#1E1410" stroke-width="2.2"/>
+          <rect x="46" y="39" width="18" height="10" rx="4" fill="#FFF" stroke="#1E1410" stroke-width="2.2"/>
+          <line x1="40" y1="44" x2="46" y2="44" stroke="#1E1410" stroke-width="2.2"/>
+          <circle cx="31" cy="44" r="2.6" fill="#1E1410"/>
+          <circle cx="55" cy="44" r="2.6" fill="#1E1410"/>
+          <!-- Pink mole nose -->
+          <ellipse cx="43" cy="53" rx="5.5" ry="4" fill="#E88B8B" stroke="#1E1410" stroke-width="1.8"/>
+          <circle cx="41.5" cy="52.5" r="1" fill="#1E1410"/>
+          <circle cx="44.5" cy="52.5" r="1" fill="#1E1410"/>
+        </svg>
+      </button>
+    </div>
+  </main>
+
+  <!-- Classic Win95 / CopOS Full-Width Bottom Taskbar -->
+  <footer class="win95-taskbar">
+    <button id="btn-start-tile" class="win95-start-btn" type="button" title="จัดเรียงหน้าต่างทั้งหมด">
+      <span class="start-shield">★</span>
+      <span>copOS</span>
+    </button>
+    <div class="taskbar-sep"></div>
+    <nav class="taskbar-windows" aria-label="แถบหน้าต่างด้านล่าง">
+      <button class="taskbar-btn" data-toggle-win="win-cases" type="button">แฟ้มคดี (36)</button>
+      <button class="taskbar-btn active" data-toggle-win="win-briefing" type="button">ข้อความคดี</button>
+      <button class="taskbar-btn" data-toggle-win="win-manual" type="button">คู่มือ SQL</button>
+      <button class="taskbar-btn active" data-toggle-win="win-sql" type="button">ค้นหาฐานข้อมูล</button>
+      <button class="taskbar-btn active" data-toggle-win="win-results" type="button">ผลลัพธ์</button>
+      <button class="taskbar-btn active" data-toggle-win="win-schema" type="button">ตารางข้อมูล</button>
+      <button class="taskbar-btn active" data-toggle-win="win-arrest" type="button">ออกหมายจับ</button>
+    </nav>
+    <div class="taskbar-tray">
+      <span id="rank-pill" class="tray-rank">นักเรียนนายร้อย • 0/36</span>
+      <span id="os-clock" class="tray-clock">13:47</span>
+    </div>
+  </footer>
+
+  <!-- GLOBAL Fixed Autocomplete Popup (Win95 + VS Code style, z-index 9999 -> NEVER overlapped!) -->
+  <div id="ac-popup" class="ac-popup hidden" role="listbox" aria-label="คำแนะนำคำสั่ง SQL">
+    <div id="ac-header" class="ac-header">SQL IntelliSense</div>
+    <div id="ac-list" class="ac-list"></div>
+    <div class="ac-footer">↑↓ เลือก • Tab / Enter / คลิก แทรก • Esc ปิด</div>
+  </div>
+
+  <!-- Solved Modal (Classic CopOS Dialog) -->
+  <div id="solved-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="win95-window modal-win">
+      <div class="win95-titlebar">
+        <div class="win95-title">copOS — ปิดคดีสำเร็จ!</div>
+      </div>
+      <div class="win95-body modal-body">
+        <div class="modal-badge">★</div>
+        <h2 id="modal-title">ปิดคดีสำเร็จ!</h2>
+        <p id="modal-desc"></p>
+        <div class="modal-actions">
+          <button id="btn-modal-stay" class="win95-btn" type="button">ดูข้อมูลต่อ</button>
+          <button id="btn-modal-next" class="win95-btn btn-primary-95" type="button">ไปคดีถัดไป ▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/sql-wasm.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
