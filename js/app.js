@@ -1,7 +1,8 @@
 import { CHAPTERS, CASES } from "./cases.js";
 import { getSuggestions, explainSqlErrorThai, validateStrictSql, highlightSql } from "./sql-helper.js";
 
-const STORAGE_KEY = "sql_detective_th_progress_v1";
+const STORAGE_KEY = "sql_detective_th_progress_v2";
+const LEGACY_STORAGE_KEY = "sql_detective_th_progress_v1";
 
 let SQL = null;
 let db = null;
@@ -10,11 +11,13 @@ let currentSchema = {};
 let hintLevel = 0;
 let solvedSet = new Set();
 let topZ = 20;
+let savedWindowLayout = null;
+let queryTabsByCase = {};
 
 // 5 SQL Query Tabs (just like Database Detective!)
-const queryTabs = ["", "", "", "", ""];
+let queryTabs = ["", "", "", "", ""];
 let activeQueryTab = 0;
-const queryHistory = [];
+let queryHistory = [];
 
 // Autocomplete state
 let acItems = [];
@@ -84,11 +87,61 @@ function applyResponsiveMode(forceReset = false) {
       openWindow("win-briefing");
     }
   } else if (forceReset || lastCompactState !== false) {
-    // Only apply default floating layout on initial boot or when transitioning from compact -> desktop
-    // (preserves user's custom dragged/resized windows during normal browser resizes!)
-    tileDefaultLayout();
+    // Restore user's saved desktop window layout if available, otherwise apply default layout
+    if (savedWindowLayout && restoreWindowLayout(savedWindowLayout)) {
+      syncTaskbarState();
+    } else {
+      tileDefaultLayout(false);
+    }
   }
   lastCompactState = compact;
+}
+
+function captureWindowLayout() {
+  if (isCompactViewport()) return;
+  const layout = {};
+  document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => {
+    layout[w.id] = {
+      left: w.offsetLeft,
+      top: w.offsetTop,
+      width: w.offsetWidth,
+      height: w.offsetHeight,
+      hidden: w.classList.contains("hidden"),
+      maximized: w.classList.contains("maximized"),
+      zIndex: Number(w.style.zIndex) || 20
+    };
+  });
+  savedWindowLayout = layout;
+  saveProgress();
+}
+
+function restoreWindowLayout(layout) {
+  if (!layout || typeof layout !== "object") return false;
+  const W = window.innerWidth;
+  const H = window.innerHeight - 44;
+  let restored = 0;
+  for (const [id, st] of Object.entries(layout)) {
+    const win = document.getElementById(id);
+    if (!win || !st) continue;
+    const w = Math.max(280, Math.min(W - 20, st.width || 400));
+    const h = Math.max(170, Math.min(H - 10, st.height || 300));
+    const l = Math.max(0, Math.min(W - 120, st.left ?? 100));
+    const t = Math.max(0, Math.min(H - 60, st.top ?? 20));
+    win.style.left = `${l}px`;
+    win.style.top = `${t}px`;
+    win.style.width = `${w}px`;
+    win.style.height = `${h}px`;
+    if (st.zIndex) {
+      win.style.zIndex = st.zIndex;
+      if (st.zIndex > topZ) topZ = st.zIndex;
+    }
+    win.classList.toggle("hidden", !!st.hidden);
+    win.classList.toggle("maximized", !!st.maximized);
+    const mb = win.querySelector(`[data-max-win="${id}"]`);
+    if (mb) mb.textContent = st.maximized ? "❐" : "□";
+    restored++;
+  }
+  return restored > 0;
 }
 
 function toggleMaximizeWindow(id) {
@@ -106,6 +159,7 @@ function toggleMaximizeWindow(id) {
     if (btn) btn.textContent = "❐";
   }
   if (id === "win-sql" && acItems.length > 0) positionAutocomplete();
+  captureWindowLayout();
 }
 
 function bringToFront(win) {
@@ -128,6 +182,7 @@ function openWindow(id) {
   win.classList.remove("hidden");
   bringToFront(win);
   syncTaskbarState();
+  captureWindowLayout();
 }
 
 function closeWindow(id) {
@@ -136,6 +191,7 @@ function closeWindow(id) {
   win.classList.add("hidden");
   if (id === "win-sql") hideAutocomplete();
   syncTaskbarState();
+  captureWindowLayout();
 }
 
 function toggleWindow(id) {
@@ -157,29 +213,12 @@ function syncTaskbarState() {
   });
 }
 
-function tileDefaultLayout() {
+function tileDefaultLayout(saveAfter = true) {
   const W = window.innerWidth;
   const H = window.innerHeight - 44; // minus Win11 bottom taskbar
-  const leftRail = 196;
-  const gap = 14;
-
-  // Natural, well-proportioned floating Windows 11 sizes (NEVER stretched awkwardly across ultrawide monitors!)
-  const maxMainW = Math.min(640, Math.max(460, Math.round((W - leftRail - 340 - gap * 3) * 0.95)));
-  const rightW = Math.min(340, Math.max(280, Math.round((W - leftRail) * 0.24)));
-
-  // Center the floating workspace nicely on ultrawide monitors while keeping desktop icons visible on left
-  const totalGroupW = W >= 1650
-    ? (maxMainW + gap + 540 + gap + rightW) // Ultrawide: 3 neat columns (Brief+SQL | Results | Schema+Arrest)
-    : (maxMainW + gap + rightW);            // Standard Desktop: 2 neat columns
-  const startX = Math.max(leftRail, Math.round(leftRail + (W - leftRail - totalGroupW) * 0.35));
-  const startY = Math.max(18, Math.round(Math.min(36, H * 0.04)));
-
-  const briefH = Math.min(265, Math.max(210, Math.round(H * 0.31)));
-  const sqlH = Math.min(300, Math.max(230, Math.round(H * 0.35)));
-  const resH = Math.min(320, Math.max(200, H - startY - briefH - sqlH - gap * 3));
-
-  const schemaH = Math.min(340, Math.max(240, Math.round(H * 0.44)));
-  const arrestH = Math.min(240, Math.max(200, Math.round(H * 0.28)));
+  const pad = 14;
+  const topY = 16;
+  const fullH = Math.max(460, H - topY - pad);
 
   // Reset maximized states
   document.querySelectorAll(".win95-window").forEach(w => {
@@ -188,26 +227,33 @@ function tileDefaultLayout() {
     if (mb) mb.textContent = "□";
   });
 
-  if (W >= 1650) {
-    // Ultrawide floating 3-column layout with visible Windows 11 desktop wallpaper around it!
-    const col1X = startX;
-    const col2X = col1X + maxMainW + gap;
-    const col3X = col2X + 540 + gap;
-    setWinRect("win-briefing", col1X, startY, maxMainW, briefH, true);
-    setWinRect("win-sql", col1X, startY + briefH + gap, maxMainW, sqlH, true);
-    setWinRect("win-results", col2X, startY, 540, briefH + gap + sqlH, true);
-    setWinRect("win-schema", col3X, startY, rightW, schemaH, true);
-    setWinRect("win-arrest", col3X, startY + schemaH + gap, rightW, arrestH, true);
-  } else {
-    // Standard desktop floating layout (compact, clean proportions)
-    const col1X = startX;
-    const col2X = col1X + maxMainW + gap;
-    setWinRect("win-briefing", col1X, startY, maxMainW, briefH, true);
-    setWinRect("win-sql", col1X, startY + briefH + gap, maxMainW, sqlH, true);
-    setWinRect("win-results", col1X + 24, startY + briefH + gap + 36, maxMainW, Math.max(240, resH), false);
-    setWinRect("win-schema", col2X, startY, rightW, schemaH, true);
-    setWinRect("win-arrest", col2X, startY + schemaH + gap, rightW, arrestH, true);
-  }
+  // User's preferred 3-column layout:
+  // Col 1 (Left): Top-Left Icons + Briefing (top-right of icons), Bottom: Arrest (left) + Schema (right)
+  // Col 2 (Center): Full-height SQL Terminal
+  // Col 3 (Right): Full-height Results Table
+  const leftColW = Math.min(620, Math.max(430, Math.round(W * 0.34)));
+  const iconsW = 178;
+  const briefX = iconsW + pad;
+  const briefW = Math.max(260, leftColW - iconsW);
+  const briefH = Math.min(340, Math.max(240, Math.round(fullH * 0.36)));
+
+  const bottomY = topY + briefH + pad;
+  const bottomH = Math.max(220, fullH - briefH - pad);
+  const arrestW = Math.max(195, Math.round((leftColW - pad) * 0.43));
+  const schemaW = Math.max(220, leftColW - arrestW - pad);
+
+  const remW = Math.max(460, W - (pad + leftColW + pad) - pad * 2);
+  const sqlX = pad + leftColW + pad;
+  const sqlW = Math.round(remW * 0.54);
+  const resX = sqlX + sqlW + pad;
+  const resW = Math.max(260, remW - sqlW - pad);
+
+  setWinRect("win-briefing", briefX, topY, briefW, briefH, true);
+  setWinRect("win-arrest", pad, bottomY, arrestW, bottomH, true);
+  setWinRect("win-schema", pad + arrestW + pad, bottomY, schemaW, bottomH, true);
+
+  setWinRect("win-sql", sqlX, topY + 14, sqlW, fullH - 14, true);
+  setWinRect("win-results", resX, topY + 14, resW, fullH - 14, true);
 
   setWinRect("win-manual", Math.round((W - 560) / 2), 48, Math.min(560, W - 40), Math.min(430, H - 60), false);
   setWinRect("win-cases", Math.round((W - 540) / 2), 36, Math.min(540, W - 40), Math.min(560, H - 50), false);
@@ -215,6 +261,7 @@ function tileDefaultLayout() {
 
   bringToFront(document.getElementById("win-sql"));
   syncTaskbarState();
+  if (saveAfter) captureWindowLayout();
 }
 
 function setWinRect(id, x, y, w, h, show) {
@@ -281,6 +328,7 @@ function initWindowDragging() {
         const onUp = () => {
           window.removeEventListener("mousemove", onMove);
           window.removeEventListener("mouseup", onUp);
+          captureWindowLayout();
         };
         window.addEventListener("mousemove", onMove);
         window.addEventListener("mouseup", onUp);
@@ -326,6 +374,7 @@ function initWindowDragging() {
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        captureWindowLayout();
       };
       window.addEventListener("mousemove", onMove);
       window.addEventListener("mouseup", onUp);
@@ -333,15 +382,27 @@ function initWindowDragging() {
   });
 }
 
-// ==================== Progress & Rank ====================
+// ==================== Progress, SQL Drafts & Window Layout Persistence ====================
 function loadProgress() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) {
       const data = JSON.parse(raw);
       solvedSet = new Set(data.solved || []);
       if (typeof data.lastCase === "number" && data.lastCase >= 0 && data.lastCase < CASES.length) {
         currentCaseIndex = data.lastCase;
+      }
+      if (data.windowLayout && typeof data.windowLayout === "object") {
+        savedWindowLayout = data.windowLayout;
+      }
+      if (data.queryTabsByCase && typeof data.queryTabsByCase === "object") {
+        queryTabsByCase = data.queryTabsByCase;
+      }
+      if (Array.isArray(data.queryHistory)) {
+        queryHistory = data.queryHistory.slice(0, 30);
+      }
+      if (data.crtEnabled) {
+        el.crtOverlay.classList.remove("hidden");
       }
     }
   } catch {}
@@ -349,9 +410,17 @@ function loadProgress() {
 
 function saveProgress() {
   try {
+    const curCase = CASES[currentCaseIndex];
+    if (curCase) {
+      queryTabsByCase[curCase.id] = queryTabs.slice();
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       solved: Array.from(solvedSet),
-      lastCase: currentCaseIndex
+      lastCase: currentCaseIndex,
+      windowLayout: savedWindowLayout,
+      queryTabsByCase,
+      queryHistory: queryHistory.slice(0, 30),
+      crtEnabled: !el.crtOverlay.classList.contains("hidden")
     }));
   } catch {}
 }
@@ -549,11 +618,12 @@ function loadCase(index) {
   el.hintBox.classList.add("hidden");
   el.hintBox.textContent = "";
 
-  // Clear tabs for fresh case
-  for (let i = 0; i < queryTabs.length; i++) queryTabs[i] = "";
+  // Restore saved SQL drafts for this case (or start empty)
+  const savedTabs = queryTabsByCase[c.id];
+  queryTabs = (Array.isArray(savedTabs) && savedTabs.length === 5) ? savedTabs.slice() : ["", "", "", "", ""];
   activeQueryTab = 0;
   document.querySelectorAll(".qtab").forEach((b, i) => b.classList.toggle("active", i === 0));
-  el.editor.value = "";
+  el.editor.value = queryTabs[0];
   updateLineNumbers();
   hideAutocomplete();
 
@@ -851,6 +921,7 @@ function bindEvents() {
   });
   document.getElementById("btn-crt-toggle").addEventListener("click", () => {
     el.crtOverlay.classList.toggle("hidden");
+    saveProgress();
   });
   document.getElementById("btn-history").addEventListener("click", () => {
     renderHistory();
@@ -919,6 +990,7 @@ function bindEvents() {
   // Editor keyboard & autocomplete
   el.editor.addEventListener("input", () => {
     queryTabs[activeQueryTab] = el.editor.value;
+    saveProgress();
     updateLineNumbers();
     updateAutocomplete(false);
   });
