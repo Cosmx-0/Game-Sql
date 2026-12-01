@@ -77,14 +77,35 @@ function applyResponsiveMode(forceReset = false) {
   if (compact) {
     // In compact mode (mobile / tablet / short landscape), keep only 1 active window visible at a time
     if (forceReset || lastCompactState !== true) {
-      document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => w.classList.add("hidden"));
+      document.querySelectorAll(".win95-window:not(.modal-win)").forEach(w => {
+        w.classList.remove("maximized");
+        w.classList.add("hidden");
+      });
       openWindow("win-briefing");
     }
-  } else {
-    // Desktop multi-window mode: auto-tile cleanly to fit any desktop/laptop/ultrawide resolution
+  } else if (forceReset || lastCompactState !== false) {
+    // Only apply default floating layout on initial boot or when transitioning from compact -> desktop
+    // (preserves user's custom dragged/resized windows during normal browser resizes!)
     tileDefaultLayout();
   }
   lastCompactState = compact;
+}
+
+function toggleMaximizeWindow(id) {
+  if (isCompactViewport()) return;
+  const win = document.getElementById(id);
+  if (!win || win.classList.contains("modal-win")) return;
+  bringToFront(win);
+
+  const btn = win.querySelector(`[data-max-win="${id}"]`);
+  if (win.classList.contains("maximized")) {
+    win.classList.remove("maximized");
+    if (btn) btn.textContent = "□";
+  } else {
+    win.classList.add("maximized");
+    if (btn) btn.textContent = "❐";
+  }
+  if (id === "win-sql" && acItems.length > 0) positionAutocomplete();
 }
 
 function bringToFront(win) {
@@ -139,29 +160,58 @@ function syncTaskbarState() {
 function tileDefaultLayout() {
   const W = window.innerWidth;
   const H = window.innerHeight - 44; // minus Win11 bottom taskbar
-  const leftRail = 190;
-  const pad = 10;
-  const usableW = Math.max(620, W - leftRail - pad * 2);
-  const rightW = Math.min(315, Math.max(265, Math.round(usableW * 0.27)));
-  const mainW = usableW - rightW - pad;
+  const leftRail = 196;
+  const gap = 14;
 
-  const briefH = Math.min(225, Math.max(185, Math.round(H * 0.30)));
-  const sqlH = Math.min(245, Math.max(200, Math.round(H * 0.34)));
-  const resH = Math.max(185, H - briefH - sqlH - pad * 4);
+  // Natural, well-proportioned floating Windows 11 sizes (NEVER stretched awkwardly across ultrawide monitors!)
+  const maxMainW = Math.min(640, Math.max(460, Math.round((W - leftRail - 340 - gap * 3) * 0.95)));
+  const rightW = Math.min(340, Math.max(280, Math.round((W - leftRail) * 0.24)));
 
-  const schemaH = Math.round(H * 0.50);
-  const arrestH = Math.max(195, H - schemaH - pad * 3 - 56); // leave breathing room for Moleman peeker
+  // Center the floating workspace nicely on ultrawide monitors while keeping desktop icons visible on left
+  const totalGroupW = W >= 1650
+    ? (maxMainW + gap + 540 + gap + rightW) // Ultrawide: 3 neat columns (Brief+SQL | Results | Schema+Arrest)
+    : (maxMainW + gap + rightW);            // Standard Desktop: 2 neat columns
+  const startX = Math.max(leftRail, Math.round(leftRail + (W - leftRail - totalGroupW) * 0.35));
+  const startY = Math.max(18, Math.round(Math.min(36, H * 0.04)));
 
-  setWinRect("win-briefing", leftRail, pad, mainW, briefH, true);
-  setWinRect("win-sql", leftRail, pad + briefH + pad, mainW, sqlH, true);
-  setWinRect("win-results", leftRail, pad + briefH + pad + sqlH + pad, mainW, resH, true);
+  const briefH = Math.min(265, Math.max(210, Math.round(H * 0.31)));
+  const sqlH = Math.min(300, Math.max(230, Math.round(H * 0.35)));
+  const resH = Math.min(320, Math.max(200, H - startY - briefH - sqlH - gap * 3));
 
-  setWinRect("win-schema", leftRail + mainW + pad, pad, rightW, schemaH, true);
-  setWinRect("win-arrest", leftRail + mainW + pad, pad + schemaH + pad, rightW, arrestH, true);
+  const schemaH = Math.min(340, Math.max(240, Math.round(H * 0.44)));
+  const arrestH = Math.min(240, Math.max(200, Math.round(H * 0.28)));
 
-  setWinRect("win-manual", Math.round((W - 540) / 2), 40, Math.min(540, W - 30), Math.min(410, H - 50), false);
-  setWinRect("win-cases", Math.round((W - 520) / 2), 30, Math.min(520, W - 30), Math.min(530, H - 40), false);
-  setWinRect("win-history", Math.round((W - 460) / 2), 60, Math.min(460, W - 30), 340, false);
+  // Reset maximized states
+  document.querySelectorAll(".win95-window").forEach(w => {
+    w.classList.remove("maximized");
+    const mb = w.querySelector("[data-max-win]");
+    if (mb) mb.textContent = "□";
+  });
+
+  if (W >= 1650) {
+    // Ultrawide floating 3-column layout with visible Windows 11 desktop wallpaper around it!
+    const col1X = startX;
+    const col2X = col1X + maxMainW + gap;
+    const col3X = col2X + 540 + gap;
+    setWinRect("win-briefing", col1X, startY, maxMainW, briefH, true);
+    setWinRect("win-sql", col1X, startY + briefH + gap, maxMainW, sqlH, true);
+    setWinRect("win-results", col2X, startY, 540, briefH + gap + sqlH, true);
+    setWinRect("win-schema", col3X, startY, rightW, schemaH, true);
+    setWinRect("win-arrest", col3X, startY + schemaH + gap, rightW, arrestH, true);
+  } else {
+    // Standard desktop floating layout (compact, clean proportions)
+    const col1X = startX;
+    const col2X = col1X + maxMainW + gap;
+    setWinRect("win-briefing", col1X, startY, maxMainW, briefH, true);
+    setWinRect("win-sql", col1X, startY + briefH + gap, maxMainW, sqlH, true);
+    setWinRect("win-results", col1X + 24, startY + briefH + gap + 36, maxMainW, Math.max(240, resH), false);
+    setWinRect("win-schema", col2X, startY, rightW, schemaH, true);
+    setWinRect("win-arrest", col2X, startY + schemaH + gap, rightW, arrestH, true);
+  }
+
+  setWinRect("win-manual", Math.round((W - 560) / 2), 48, Math.min(560, W - 40), Math.min(430, H - 60), false);
+  setWinRect("win-cases", Math.round((W - 540) / 2), 36, Math.min(540, W - 40), Math.min(560, H - 50), false);
+  setWinRect("win-history", Math.round((W - 480) / 2), 70, Math.min(480, W - 40), 360, false);
 
   bringToFront(document.getElementById("win-sql"));
   syncTaskbarState();
@@ -179,14 +229,86 @@ function setWinRect(id, x, y, w, h, show) {
 }
 
 function initWindowDragging() {
-  document.querySelectorAll(".win95-window").forEach(win => {
+  const dirs = ["n", "s", "e", "w", "nw", "ne", "sw", "se"];
+
+  document.querySelectorAll(".win95-window:not(.modal-win)").forEach(win => {
     win.addEventListener("mousedown", () => bringToFront(win));
+
+    // Inject 8-direction real Windows 11 edge & corner resize handles
+    for (const dir of dirs) {
+      const rh = document.createElement("div");
+      rh.className = `win-rh win-rh-${dir}`;
+      rh.addEventListener("mousedown", (e) => {
+        if (isCompactViewport() || win.classList.contains("maximized")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        bringToFront(win);
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startL = win.offsetLeft;
+        const startT = win.offsetTop;
+        const startW = win.offsetWidth;
+        const startH = win.offsetHeight;
+        const minW = 280;
+        const minH = 170;
+        const maxH = window.innerHeight - 44;
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          let newL = startL, newT = startT, newW = startW, newH = startH;
+
+          if (dir.includes("e")) newW = Math.max(minW, startW + dx);
+          if (dir.includes("s")) newH = Math.max(minH, Math.min(maxH - startT, startH + dy));
+          if (dir.includes("w")) {
+            const clampedDx = Math.min(dx, startW - minW);
+            newL = startL + clampedDx;
+            newW = startW - clampedDx;
+          }
+          if (dir.includes("n")) {
+            const clampedDy = Math.max(-startT, Math.min(dy, startH - minH));
+            newT = startT + clampedDy;
+            newH = startH - clampedDy;
+          }
+
+          win.style.left = `${newL}px`;
+          win.style.top = `${newT}px`;
+          win.style.width = `${newW}px`;
+          win.style.height = `${newH}px`;
+          if (win.id === "win-sql" && acItems.length > 0) positionAutocomplete();
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      });
+      win.appendChild(rh);
+    }
+
     const handle = win.querySelector("[data-drag-handle]");
     if (!handle) return;
+
+    // Double-click titlebar to maximize / restore (just like real Windows 11!)
+    handle.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button")) return;
+      toggleMaximizeWindow(win.id);
+    });
 
     handle.addEventListener("mousedown", (e) => {
       if (isCompactViewport() || e.target.closest("button")) return;
       bringToFront(win);
+
+      // If dragging a maximized window, restore it first under the cursor like real Windows 11!
+      if (win.classList.contains("maximized")) {
+        toggleMaximizeWindow(win.id);
+        const restoredW = win.offsetWidth;
+        win.style.left = `${Math.max(0, Math.round(e.clientX - restoredW / 2))}px`;
+        win.style.top = `${Math.max(0, e.clientY - 18)}px`;
+      }
+
       const startX = e.clientX;
       const startY = e.clientY;
       const origLeft = win.offsetLeft;
@@ -196,8 +318,8 @@ function initWindowDragging() {
         const dx = ev.clientX - startX;
         const dy = ev.clientY - startY;
         const maxX = window.innerWidth - 100;
-        const maxY = window.innerHeight - 70;
-        win.style.left = `${Math.max(-120, Math.min(maxX, origLeft + dx))}px`;
+        const maxY = window.innerHeight - 76;
+        win.style.left = `${Math.max(-160, Math.min(maxX, origLeft + dx))}px`;
         win.style.top = `${Math.max(0, Math.min(maxY, origTop + dy))}px`;
         if (win.id === "win-sql" && acItems.length > 0) positionAutocomplete();
       };
@@ -688,6 +810,12 @@ function updateClock() {
 function bindEvents() {
   document.querySelectorAll("[data-open-win]").forEach(btn => {
     btn.addEventListener("click", () => openWindow(btn.dataset.openWin));
+  });
+  document.querySelectorAll("[data-min-win]").forEach(btn => {
+    btn.addEventListener("click", () => closeWindow(btn.dataset.minWin));
+  });
+  document.querySelectorAll("[data-max-win]").forEach(btn => {
+    btn.addEventListener("click", () => toggleMaximizeWindow(btn.dataset.maxWin));
   });
   document.querySelectorAll("[data-close-win]").forEach(btn => {
     btn.addEventListener("click", () => closeWindow(btn.dataset.closeWin));

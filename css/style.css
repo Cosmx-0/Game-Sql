@@ -168,12 +168,36 @@ code {
   box-shadow: var(--border-top-highlight), var(--shadow-win);
   display: flex;
   flex-direction: column;
-  min-width: 290px;
-  min-height: 175px;
-  resize: both;
+  min-width: 280px;
+  min-height: 170px;
   overflow: hidden;
   transition: border-color 0.18s var(--ease-fluent), box-shadow 0.18s var(--ease-fluent);
 }
+
+.win95-window.maximized {
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none;
+}
+
+/* Real Windows 11 8-direction invisible edge & corner resize handles */
+.win-rh {
+  position: absolute;
+  z-index: 30;
+}
+.win95-window.maximized .win-rh,
+body.compact-mode .win-rh { display: none; }
+.win-rh-n  { top: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.win-rh-s  { bottom: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.win-rh-e  { right: 0; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.win-rh-w  { left: 0; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.win-rh-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.win-rh-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.win-rh-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.win-rh-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
 
 .win95-window.focused {
   border-color: var(--border-strong);
